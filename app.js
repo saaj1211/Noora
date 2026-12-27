@@ -77,16 +77,53 @@
     return `NR-${random}`;
   }
 
-  function loadBookings() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch {
-      return [];
+  async function requestApi(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (options.body !== undefined) headers.set("Content-Type", "application/json");
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "same-origin",
+      body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    });
+    const responseBody = await response.json();
+    if (!response.ok) {
+      throw new Error(responseBody.error || `Request failed (${response.status}).`);
     }
+    return responseBody;
   }
 
-  function saveBookings(bookings) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+  async function loadBookings() {
+    const response = await requestApi("/api/bookings");
+    if (!Array.isArray(response.bookings)) throw new Error("The server returned invalid booking data.");
+
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!response.bookings.length && stored) {
+      let localBookings;
+      try {
+        localBookings = JSON.parse(stored);
+      } catch {
+        throw new Error("Existing browser bookings could not be read or synced.");
+      }
+      if (!Array.isArray(localBookings)) {
+        throw new Error("Existing browser bookings have an invalid format and were not changed.");
+      }
+      for (const booking of localBookings) await addBooking(booking);
+      localStorage.removeItem(STORAGE_KEY);
+      return (await requestApi("/api/bookings")).bookings;
+    }
+
+    return response.bookings;
+  }
+
+  async function addBooking(booking) {
+    return requestApi("/api/bookings", { method: "POST", body: booking });
+  }
+
+  async function removeBooking(confirmationNumber) {
+    return requestApi(`/api/bookings/${encodeURIComponent(confirmationNumber)}`, {
+      method: "DELETE"
+    });
   }
 
   function escapeHtml(value) {
@@ -110,29 +147,69 @@
   function init() {
     if (typeof document === "undefined") return;
 
-    const form = document.querySelector("#booking-form");
-    const roomList = document.querySelector("#room-list");
-    const bookingsList = document.querySelector("#bookings-list");
-    const printButton = document.querySelector("#print-voucher");
-    const checkIn = document.querySelector("#check-in");
-    const checkOut = document.querySelector("#check-out");
-    const availabilitySearchForm = document.querySelector("#availability-search-form");
-    const availabilityCheckIn = document.querySelector("#availability-check-in");
-    const availabilityCheckOut = document.querySelector("#availability-check-out");
-    const availabilityRoom = document.querySelector("#availability-room");
-    const availabilitySearchResults = document.querySelector("#availability-search-results");
-    const roomSelect = document.querySelector("#room");
-    const calendarRoom = document.querySelector("#calendar-room");
-    const calendarGrid = document.querySelector("#calendar-grid");
-    const calendarMonthLabel = document.querySelector("#calendar-month");
-    const calendarHint = document.querySelector("#calendar-hint");
-    const error = document.querySelector("#form-error");
-    let bookings = loadBookings();
-    let latestBooking = null;
-    let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    let calendarSelection = { checkIn: "", checkOut: "" };
+    const authPanel = document.querySelector("#auth-panel");
+    const appContent = document.querySelector("#app-content");
+    const authForm = document.querySelector("#auth-form");
+    const authPassword = document.querySelector("#auth-password");
+    const confirmPassword = document.querySelector("#auth-confirm-password");
+    const confirmPasswordLabel = document.querySelector("#confirm-password-label");
+    const authHeading = document.querySelector("#auth-heading");
+    const authDescription = document.querySelector("#auth-description");
+    const authError = document.querySelector("#auth-error");
+    const authSubmit = document.querySelector("#auth-submit");
+    let needsSetup = false;
+    let appStarted = false;
 
-    setMinimumDates();
+    function setAuthMode(configured) {
+      needsSetup = !configured;
+      authHeading.textContent = configured ? "Sign in to Noora" : "Set up Noora";
+      authDescription.textContent = configured
+        ? "Enter your password to access your bookings."
+        : "Create a password to access your bookings from your devices.";
+      confirmPassword.hidden = configured;
+      confirmPassword.required = !configured;
+      confirmPasswordLabel.hidden = configured;
+      authPassword.autocomplete = configured ? "current-password" : "new-password";
+      confirmPassword.autocomplete = "new-password";
+      authSubmit.textContent = configured ? "Sign in" : "Set password";
+      authError.textContent = "";
+    }
+
+    async function startApp() {
+      if (appStarted) return;
+      let bookings;
+      try {
+        bookings = await loadBookings();
+      } catch (loadError) {
+        authPanel.hidden = false;
+        appContent.hidden = true;
+        authError.textContent = loadError.message;
+        return;
+      }
+      appStarted = true;
+
+      const form = document.querySelector("#booking-form");
+      const roomList = document.querySelector("#room-list");
+      const bookingsList = document.querySelector("#bookings-list");
+      const printButton = document.querySelector("#print-voucher");
+      const checkIn = document.querySelector("#check-in");
+      const checkOut = document.querySelector("#check-out");
+      const availabilitySearchForm = document.querySelector("#availability-search-form");
+      const availabilityCheckIn = document.querySelector("#availability-check-in");
+      const availabilityCheckOut = document.querySelector("#availability-check-out");
+      const availabilityRoom = document.querySelector("#availability-room");
+      const availabilitySearchResults = document.querySelector("#availability-search-results");
+      const roomSelect = document.querySelector("#room");
+      const calendarRoom = document.querySelector("#calendar-room");
+      const calendarGrid = document.querySelector("#calendar-grid");
+      const calendarMonthLabel = document.querySelector("#calendar-month");
+      const calendarHint = document.querySelector("#calendar-hint");
+      const error = document.querySelector("#form-error");
+      let latestBooking = null;
+      let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      let calendarSelection = { checkIn: "", checkOut: "" };
+
+      setMinimumDates();
 
     availabilityCheckIn.addEventListener("change", () => {
       availabilityCheckOut.min = availabilityCheckIn.value || toDateKey(new Date());
@@ -434,7 +511,7 @@
       renderCalendar();
     });
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const data = new FormData(form);
       const booking = {
@@ -451,8 +528,13 @@
       error.textContent = message;
       if (message) return;
 
-      bookings.push(booking);
-      saveBookings(bookings);
+      try {
+        const response = await addBooking(booking);
+        bookings = response.bookings;
+      } catch (saveError) {
+        error.textContent = saveError.message;
+        return;
+      }
       availabilitySearchResults.hidden = true;
       form.reset();
       calendarSelection = { checkIn: "", checkOut: "" };
@@ -463,13 +545,16 @@
       document.querySelector("#voucher").scrollIntoView({ behavior: "smooth" });
     });
 
-    bookingsList.addEventListener("click", (event) => {
+    bookingsList.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-confirmation]");
       if (!button) return;
-      bookings = bookings.filter(
-        (booking) => booking.confirmationNumber !== button.dataset.confirmation
-      );
-      saveBookings(bookings);
+      try {
+        const response = await removeBooking(button.dataset.confirmation);
+        bookings = response.bookings;
+      } catch (saveError) {
+        error.textContent = saveError.message;
+        return;
+      }
       availabilitySearchResults.hidden = true;
       if (latestBooking?.confirmationNumber === button.dataset.confirmation) {
         document.querySelector("#voucher").hidden = true;
@@ -481,6 +566,61 @@
 
     printButton.addEventListener("click", () => window.print());
     render();
+    }
+
+    authForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (needsSetup && authPassword.value !== confirmPassword.value) {
+        authError.textContent = "Passwords do not match.";
+        return;
+      }
+
+      authSubmit.disabled = true;
+      authError.textContent = "";
+      try {
+        await requestApi(needsSetup ? "/api/auth/setup" : "/api/auth/login", {
+          method: "POST",
+          body: { password: authPassword.value }
+        });
+        authPassword.value = "";
+        confirmPassword.value = "";
+        setAuthMode(true);
+        authPanel.hidden = true;
+        appContent.hidden = false;
+        await startApp();
+      } catch (authFailure) {
+        authError.textContent = authFailure.message;
+      } finally {
+        authSubmit.disabled = false;
+      }
+    });
+
+    document.querySelector("#sign-out").addEventListener("click", async () => {
+      try {
+        await requestApi("/api/auth/logout", { method: "POST" });
+        window.location.reload();
+      } catch (logoutError) {
+        window.alert(`Could not sign out: ${logoutError.message}`);
+      }
+    });
+
+    requestApi("/api/auth/status")
+      .then(async (status) => {
+        setAuthMode(status.configured);
+        if (status.authenticated) {
+          authPanel.hidden = true;
+          appContent.hidden = false;
+          await startApp();
+        } else {
+          authPanel.hidden = false;
+          authPassword.focus();
+        }
+      })
+      .catch((statusError) => {
+        authPanel.hidden = false;
+        setAuthMode(false);
+        authError.textContent = `Could not connect to Noora: ${statusError.message}`;
+      });
   }
 
   if (typeof module !== "undefined" && module.exports) {

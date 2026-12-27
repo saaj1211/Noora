@@ -2,7 +2,7 @@
   "name": "noora-room-booking",
   "private": true,
   "scripts": {
-    "dev": "python3 -m http.server 8000",
+    "dev": "node server.js",
     "test": "node --test"
   }
 }
