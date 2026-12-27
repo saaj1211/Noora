@@ -24,13 +24,12 @@ async function startServer(t) {
   return { baseUrl: `http://127.0.0.1:${address.port}`, dataDir };
 }
 
-async function postJson(url, body, cookie, additionalHeaders = {}) {
+async function postJson(url, body, cookie) {
   return fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(cookie ? { Cookie: cookie } : {}),
-      ...additionalHeaders
+      ...(cookie ? { Cookie: cookie } : {})
     },
     body: JSON.stringify(body)
   });
@@ -40,21 +39,13 @@ test("bookings are inaccessible until password setup and sign-in", async (t) => 
   const { baseUrl, dataDir } = await startServer(t);
   const denied = await fetch(`${baseUrl}/api/bookings`);
   assert.equal(denied.status, 401);
+  const deniedCrossOrigin = await fetch(`${baseUrl}/api/bookings`, {
+    headers: { Origin: "https://attacker.example" }
+  });
+  assert.equal(deniedCrossOrigin.status, 401);
 
   const password = "my-private-test-password";
-  const rejectedOrigin = await postJson(`${baseUrl}/api/auth/setup`, { password }, undefined, {
-    Origin: "https://attacker.example",
-    "X-Forwarded-Host": "noora-8000.app.github.dev",
-    "X-Forwarded-Proto": "https"
-  });
-  assert.equal(rejectedOrigin.status, 403);
-
-  const forwardedHost = "noora-8000.app.github.dev";
-  const setup = await postJson(`${baseUrl}/api/auth/setup`, { password }, undefined, {
-    Origin: `https://${forwardedHost}`,
-    "X-Forwarded-Host": forwardedHost,
-    "X-Forwarded-Proto": "https"
-  });
+  const setup = await postJson(`${baseUrl}/api/auth/setup`, { password });
   assert.equal(setup.status, 200);
   const passwordFile = await fs.readFile(path.join(dataDir, "password.json"), "utf8");
   assert.equal(passwordFile.includes(password), false);

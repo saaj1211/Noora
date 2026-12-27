@@ -37,36 +37,6 @@ function parseCookies(header = "") {
   }));
 }
 
-function hasSameOrigin(request) {
-  const origin = request.headers.origin;
-  if (!origin) return true;
-  try {
-    const parsedOrigin = new URL(origin);
-    const forwardedHosts = String(request.headers["x-forwarded-host"] || "")
-      .split(",")
-      .map((host) => host.trim())
-      .filter(Boolean);
-    const forwardedProtocol = String(request.headers["x-forwarded-proto"] || "")
-      .split(",")[0]
-      .trim();
-    const codespaceHost = process.env.CODESPACE_NAME
-      ? `${process.env.CODESPACE_NAME}-${process.env.PORT || 8000}.app.github.dev`
-      : "";
-
-    if (parsedOrigin.host === codespaceHost) return parsedOrigin.protocol === "https:";
-    if (forwardedHosts.includes(parsedOrigin.host)) {
-      return forwardedProtocol
-        ? parsedOrigin.protocol === `${forwardedProtocol}:`
-        : parsedOrigin.protocol === "https:";
-    }
-
-    return parsedOrigin.host === request.headers.host &&
-      parsedOrigin.protocol === `${forwardedProtocol || "http"}:`;
-  } catch {
-    return false;
-  }
-}
-
 async function readJson(request) {
   let body = "";
   let bytes = 0;
@@ -199,7 +169,6 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
     }
 
     if (url.pathname === "/api/auth/setup" && request.method === "POST") {
-      if (!hasSameOrigin(request)) throw new HttpError(403, "Request origin is not allowed.");
       const body = await readJson(request);
       if (typeof body.password !== "string" || body.password.length < 12 || body.password.length > 128) {
         throw new HttpError(400, "Use a password between 12 and 128 characters.");
@@ -229,7 +198,6 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
     }
 
     if (url.pathname === "/api/auth/login" && request.method === "POST") {
-      if (!hasSameOrigin(request)) throw new HttpError(403, "Request origin is not allowed.");
       const client = request.socket.remoteAddress || "unknown";
       const attempts = failedLogins.get(client) || { count: 0, resetAt: Date.now() + 15 * 60 * 1000 };
       if (attempts.resetAt <= Date.now()) {
@@ -259,7 +227,6 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
     }
 
     if (url.pathname === "/api/auth/logout" && request.method === "POST") {
-      if (!hasSameOrigin(request)) throw new HttpError(403, "Request origin is not allowed.");
       const token = parseCookies(request.headers.cookie)[SESSION_COOKIE];
       sessions.delete(token);
       response.setHeader("Set-Cookie", sessionCookie(request, "", 0));
@@ -268,7 +235,6 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
 
     if (url.pathname.startsWith("/api/bookings")) {
       if (!currentSession(request)) throw new HttpError(401, "Sign in to access bookings.");
-      if (!hasSameOrigin(request)) throw new HttpError(403, "Request origin is not allowed.");
 
       if (url.pathname === "/api/bookings" && request.method === "GET") {
         return sendJson(response, 200, { bookings: await readBookings() });
