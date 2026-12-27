@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noora</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="page-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">N</span>
+          <div>
+            <h1>Noora</h1>
+          </div>
+        </div>
+        <button id="print-voucher" class="secondary-button" type="button" disabled>
+          Print voucher
+        </button>
+      </header>
+
+      <section class="search-card" aria-labelledby="search-heading">
+        <div class="search-intro">
+          <h2 id="search-heading">Check availability</h2>
+        </div>
+        <form id="availability-search-form" class="availability-search-form">
+          <label>
+            Check-in
+            <input id="availability-check-in" name="checkIn" type="date" required />
+          </label>
+          <label>
+            Check-out
+            <input id="availability-check-out" name="checkOut" type="date" required />
+          </label>
+          <label>
+            Room
+            <select id="availability-room" name="room">
+              <option value="all">Any available room</option>
+              <option value="Room 1">Room 1</option>
+              <option value="Room 2">Room 2</option>
+              <option value="Room 3">Room 3</option>
+            </select>
+          </label>
+          <button class="primary-button search-button" type="submit">Search dates</button>
+        </form>
+        <div id="availability-search-results" class="availability-search-results" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="layout">
+        <form id="booking-form" class="booking-card">
+          <div class="section-heading">
+            <div>
+              <h2>New booking</h2>
+            </div>
+          </div>
+
+          <label>
+            Guest name
+            <input id="guest-name" name="guestName" type="text" required />
+          </label>
+
+          <label>
+            Room
+            <select id="room" name="room" required>
+              <option value="">Select a room</option>
+              <option value="Room 1">Room 1</option>
+              <option value="Room 2">Room 2</option>
+              <option value="Room 3">Room 3</option>
+            </select>
+          </label>
+
+          <div class="date-grid">
+            <label>
+              Check-in
+              <input id="check-in" name="checkIn" type="date" required />
+            </label>
+            <label>
+              Check-out
+              <input id="check-out" name="checkOut" type="date" required />
+            </label>
+          </div>
+          <p class="field-hint">Choose dates from the calendar below, or use the date fields.</p>
+
+          <label>
+            Email
+            <input id="email" name="email" type="email" />
+          </label>
+
+          <label>
+            Phone
+            <input id="phone" name="phone" type="tel" />
+          </label>
+
+          <p id="form-error" class="error" role="alert"></p>
+          <button class="primary-button" type="submit">Confirm booking</button>
+        </form>
+
+        <section class="availability-card" aria-labelledby="availability-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="availability-heading">Room overview</h2>
+            </div>
+          </div>
+          <div id="room-list" class="room-list"></div>
+        </section>
+      </section>
+
+      <section class="calendar-card" aria-labelledby="calendar-heading">
+        <div class="calendar-toolbar">
+          <div class="calendar-title">
+            <div>
+              <h2 id="calendar-heading">Availability calendar</h2>
+              <p class="calendar-description">Check booked dates by room. Select a room to choose available booking dates.</p>
+            </div>
+          </div>
+          <label class="room-filter-label" for="calendar-room">
+            View availability for
+            <select id="calendar-room">
+              <option value="all">All rooms</option>
+              <option value="Room 1">Room 1</option>
+              <option value="Room 2">Room 2</option>
+              <option value="Room 3">Room 3</option>
+            </select>
+          </label>
+        </div>
+        <div class="calendar-controls">
+          <div class="month-controls">
+            <button id="previous-month" class="icon-button" type="button" aria-label="Previous month">&#8249;</button>
+            <h3 id="calendar-month" aria-live="polite"></h3>
+            <button id="next-month" class="icon-button" type="button" aria-label="Next month">&#8250;</button>
+          </div>
+          <button id="current-month" class="text-button" type="button">Today</button>
+        </div>
+        <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Room booking calendar"></div>
+        <div class="calendar-footer">
+          <div class="calendar-legend" aria-label="Calendar legend">
+            <span><i class="legend-dot available-dot"></i>Available</span>
+            <span><i class="legend-dot booked-dot"></i>Booked</span>
+            <span><i class="legend-dot selected-dot"></i>Your selection</span>
+          </div>
+          <p id="calendar-hint" class="calendar-hint" aria-live="polite">Select a room, then choose a check-in and check-out date.</p>
+        </div>
+      </section>
+
+      <section id="voucher" class="voucher" aria-live="polite" hidden>
+        <div class="voucher-heading">
+          <div>
+            <p class="eyebrow">Booking confirmation</p>
+            <h2>Noora</h2>
+          </div>
+          <p id="voucher-number" class="voucher-number"></p>
+        </div>
+        <dl class="voucher-details">
+          <div><dt>Guest</dt><dd id="voucher-guest"></dd></div>
+          <div><dt>Room</dt><dd id="voucher-room"></dd></div>
+          <div><dt>Check-in</dt><dd id="voucher-check-in"></dd></div>
+          <div><dt>Check-out</dt><dd id="voucher-check-out"></dd></div>
+          <div><dt>Nights</dt><dd id="voucher-nights"></dd></div>
+          <div><dt>Contact</dt><dd id="voucher-contact"></dd></div>
+        </dl>
+      </section>
+
+      <section class="bookings-card" aria-labelledby="bookings-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="bookings-heading">Confirmed bookings</h2>
+          </div>
+        </div>
+        <div id="bookings-list" class="bookings-list"></div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
