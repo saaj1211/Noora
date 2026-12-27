@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: noora
+    runtime: node
+    plan: 0.5c-512mb
+    buildCommand: npm test
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: noora-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NOORA_DATA_DIR
+        value: /var/data
+      - key: NOORA_SETUP_KEY
+        generateValue: true

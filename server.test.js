@@ -5,9 +5,9 @@ const path = require("node:path");
 const test = require("node:test");
 const { createServer } = require("./server.js");
 
-async function startServer(t) {
+async function startServer(t, options = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noora-server-test-"));
-  const server = createServer({ dataDir });
+  const server = createServer({ dataDir, ...options });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -55,6 +55,40 @@ test("bookings are inaccessible until password setup and sign-in", async (t) => 
     headers: { Cookie: cookie }
   });
   assert.deepEqual(await bookings.json(), { bookings: [] });
+});
+
+test("deployment setup key protects first-time password setup", async (t) => {
+  const { baseUrl } = await startServer(t, { setupKey: "private-deployment-key" });
+  const status = await fetch(`${baseUrl}/api/auth/status`);
+  assert.deepEqual(await status.json(), {
+    configured: false,
+    setupKeyRequired: true,
+    authenticated: false
+  });
+
+  const withoutKey = await postJson(`${baseUrl}/api/auth/setup`, {
+    password: "my-private-test-password"
+  });
+  assert.equal(withoutKey.status, 403);
+
+  const withWrongKey = await postJson(`${baseUrl}/api/auth/setup`, {
+    setupKey: "wrong-key",
+    password: "my-private-test-password"
+  });
+  assert.equal(withWrongKey.status, 403);
+
+  const setup = await postJson(`${baseUrl}/api/auth/setup`, {
+    setupKey: "private-deployment-key",
+    password: "my-private-test-password"
+  });
+  assert.equal(setup.status, 200);
+});
+
+test("health check is available without signing in", async (t) => {
+  const { baseUrl } = await startServer(t);
+  const response = await fetch(`${baseUrl}/healthz`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ok" });
 });
 
 test("server stores bookings, prevents conflicts, and allows back-to-back stays", async (t) => {

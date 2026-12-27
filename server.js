@@ -84,7 +84,10 @@ function overlaps(first, second) {
   return first.checkIn < second.checkOut && first.checkOut > second.checkIn;
 }
 
-function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
+function createServer({
+  dataDir = path.join(__dirname, ".noora-data"),
+  setupKey = process.env.NOORA_SETUP_KEY
+} = {}) {
   const passwordFile = path.join(dataDir, "password.json");
   const bookingsFile = path.join(dataDir, "bookings.json");
   const sessions = new Map();
@@ -164,12 +167,21 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
       const record = await loadPasswordRecord();
       return sendJson(response, 200, {
         configured: Boolean(record),
+        setupKeyRequired: !record && Boolean(setupKey),
         authenticated: Boolean(record) && currentSession(request)
       });
     }
 
     if (url.pathname === "/api/auth/setup" && request.method === "POST") {
       const body = await readJson(request);
+      if (setupKey) {
+        const suppliedKey = typeof body.setupKey === "string" ? Buffer.from(body.setupKey) : Buffer.alloc(0);
+        const expectedKey = Buffer.from(setupKey);
+        if (suppliedKey.length !== expectedKey.length ||
+          !crypto.timingSafeEqual(suppliedKey, expectedKey)) {
+          throw new HttpError(403, "The deployment setup key is incorrect.");
+        }
+      }
       if (typeof body.password !== "string" || body.password.length < 12 || body.password.length > 128) {
         throw new HttpError(400, "Use a password between 12 and 128 characters.");
       }
@@ -283,6 +295,9 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
   async function handle(request, response) {
     try {
       const url = new URL(request.url, "http://localhost");
+      if (url.pathname === "/healthz" && request.method === "GET") {
+        return sendJson(response, 200, { status: "ok" });
+      }
       if (url.pathname.startsWith("/api/")) {
         await handleApi(request, response, url);
         return;
@@ -330,7 +345,9 @@ function createServer({ dataDir = path.join(__dirname, ".noora-data") } = {}) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 8000);
-  const server = createServer();
+  const server = createServer({
+    dataDir: process.env.NOORA_DATA_DIR || path.join(__dirname, ".noora-data")
+  });
   server.listen(port, "0.0.0.0", () => {
     console.log(`Noora server listening on port ${port}`);
   });

@@ -151,6 +151,8 @@
     const appContent = document.querySelector("#app-content");
     const authForm = document.querySelector("#auth-form");
     const authPassword = document.querySelector("#auth-password");
+    const setupKey = document.querySelector("#setup-key");
+    const setupKeyLabel = document.querySelector("#setup-key-label");
     const confirmPassword = document.querySelector("#auth-confirm-password");
     const confirmPasswordLabel = document.querySelector("#confirm-password-label");
     const authHeading = document.querySelector("#auth-heading");
@@ -160,12 +162,17 @@
     let needsSetup = false;
     let appStarted = false;
 
-    function setAuthMode(configured) {
+    function setAuthMode(configured, setupKeyRequired = false) {
       needsSetup = !configured;
       authHeading.textContent = configured ? "Sign in to Noora" : "Set up Noora";
       authDescription.textContent = configured
         ? "Enter your password to access your bookings."
-        : "Create a password to access your bookings from your devices.";
+        : setupKeyRequired
+          ? "Enter the deployment key and create a password for your bookings."
+          : "Create a password to access your bookings from your devices.";
+      setupKey.hidden = configured || !setupKeyRequired;
+      setupKey.required = !configured && setupKeyRequired;
+      setupKeyLabel.hidden = setupKey.hidden;
       confirmPassword.hidden = configured;
       confirmPassword.required = !configured;
       confirmPasswordLabel.hidden = configured;
@@ -580,15 +587,20 @@
       try {
         await requestApi(needsSetup ? "/api/auth/setup" : "/api/auth/login", {
           method: "POST",
-          body: { password: authPassword.value }
+          body: {
+            password: authPassword.value,
+            ...(needsSetup && setupKey.required ? { setupKey: setupKey.value } : {})
+          }
         });
         authPassword.value = "";
+        setupKey.value = "";
         confirmPassword.value = "";
         setAuthMode(true);
         authPanel.hidden = true;
         appContent.hidden = false;
         await startApp();
       } catch (authFailure) {
+        setupKey.value = "";
         authError.textContent = authFailure.message;
       } finally {
         authSubmit.disabled = false;
@@ -606,7 +618,7 @@
 
     requestApi("/api/auth/status")
       .then(async (status) => {
-        setAuthMode(status.configured);
+        setAuthMode(status.configured, status.setupKeyRequired);
         if (status.authenticated) {
           authPanel.hidden = true;
           appContent.hidden = false;

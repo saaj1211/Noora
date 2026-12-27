@@ -12,6 +12,8 @@
         <h1 id="auth-heading">Set up Noora</h1>
         <p id="auth-description">Create a password to access your bookings from your devices.</p>
         <form id="auth-form">
+          <label id="setup-key-label" for="setup-key" hidden>Deployment setup key</label>
+          <input id="setup-key" type="password" autocomplete="off" hidden />
           <label for="auth-password">Password</label>
           <input id="auth-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" />
           <label id="confirm-password-label" for="auth-confirm-password" hidden>Confirm password</label>
