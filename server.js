@@ -40,13 +40,28 @@ function parseCookies(header = "") {
 function hasSameOrigin(request) {
   const origin = request.headers.origin;
   if (!origin) return true;
-  const forwardedHost = request.headers["x-forwarded-host"] || request.headers.host;
-  const forwardedProtocol = String(request.headers["x-forwarded-proto"] || "http")
-    .split(",")[0]
-    .trim();
   try {
     const parsedOrigin = new URL(origin);
-    return parsedOrigin.host === forwardedHost && parsedOrigin.protocol === `${forwardedProtocol}:`;
+    const forwardedHosts = String(request.headers["x-forwarded-host"] || "")
+      .split(",")
+      .map((host) => host.trim())
+      .filter(Boolean);
+    const forwardedProtocol = String(request.headers["x-forwarded-proto"] || "")
+      .split(",")[0]
+      .trim();
+    const codespaceHost = process.env.CODESPACE_NAME
+      ? `${process.env.CODESPACE_NAME}-${process.env.PORT || 8000}.app.github.dev`
+      : "";
+
+    if (parsedOrigin.host === codespaceHost) return parsedOrigin.protocol === "https:";
+    if (forwardedHosts.includes(parsedOrigin.host)) {
+      return forwardedProtocol
+        ? parsedOrigin.protocol === `${forwardedProtocol}:`
+        : parsedOrigin.protocol === "https:";
+    }
+
+    return parsedOrigin.host === request.headers.host &&
+      parsedOrigin.protocol === `${forwardedProtocol || "http"}:`;
   } catch {
     return false;
   }
